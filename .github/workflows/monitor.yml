@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: '2-59/5 * * * *'
   workflow_dispatch:
+    inputs:
+      verify_email_login:
+        description: Authenticate Gmail without sending an email
+        type: boolean
+        default: false
   push:
     branches: [main]
 
@@ -31,8 +36,22 @@ jobs:
       - name: Check Dancefloor
         id: check
         run: python scripts/monitor_state.py check --output "$RUNNER_TEMP/snapshot.json"
-      - name: Publish status and recent changes
+      - name: Verify email credentials without sending
+        id: email_login
+        if: inputs.verify_email_login == true
+        continue-on-error: true
+        env:
+          SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
+          ALERT_RECIPIENTS: ${{ vars.ALERT_RECIPIENTS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+        run: python scripts/email_alerts.py --verify-login
+      - name: Send availability emails and publish status
+        id: publish
         shell: bash
+        env:
+          SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
+          ALERT_RECIPIENTS: ${{ vars.ALERT_RECIPIENTS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
         run: |
           set -euo pipefail
           state_dir="$RUNNER_TEMP/monitor-state"
@@ -48,9 +67,16 @@ jobs:
             --snapshot "$RUNNER_TEMP/snapshot.json" \
             --previous "$state_dir/status.json" \
             --output "$state_dir/status.json"
+          email_exit=0
+          python scripts/email_alerts.py \
+            --status "$state_dir/status.json" \
+            --state "$state_dir/email-state.json" || email_exit=$?
           git -C "$state_dir" config user.name 'github-actions[bot]'
           git -C "$state_dir" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -C "$state_dir" add status.json
+          if [[ -f "$state_dir/email-state.json" ]]; then
+            git -C "$state_dir" add email-state.json
+          fi
           if ! git -C "$state_dir" diff --cached --quiet; then
             git -C "$state_dir" commit -m 'Record Dancefloor availability'
             git -C "$state_dir" push origin HEAD:refs/heads/monitor-state
@@ -61,6 +87,12 @@ jobs:
             cat "$RUNNER_TEMP/snapshot.json"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          echo "email_exit=$email_exit" >> "$GITHUB_OUTPUT"
+      - name: Report an email delivery or authentication failure
+        if: steps.publish.outputs.email_exit != '0' || steps.email_login.outcome == 'failure'
+        run: |
+          echo 'Email delivery or authentication failed. Accepted deliveries were saved before failing this run.'
+          exit 1
       - name: Report an inconclusive check
         if: steps.check.outputs.status == 'unknown'
         run: |
