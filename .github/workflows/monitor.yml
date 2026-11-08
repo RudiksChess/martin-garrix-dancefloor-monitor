@@ -103,7 +103,7 @@ jobs:
           exit 1
   stop-after-event:
     needs: check
-    if: needs.check.outputs.ended == 'true'
+    if: always() && needs.check.outputs.ended == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 2
     permissions:

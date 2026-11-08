@@ -87,11 +87,16 @@ class EmailAlertsTests(unittest.TestCase):
         self.assertEqual((result["status"], code), ("sent", 0))
         self.assertEqual(self.connection.send_message.call_count, 2)
 
-    def test_missing_password_is_pending_and_not_sent(self):
+    def test_missing_password_fails_without_marking_recipients_sent(self):
         result, code = email_alerts.send_alerts(observation("available"), self.state, {}, NOW)
-        self.assertEqual((result["status"], code), ("pending_configuration", 0))
+        self.assertEqual((result["status"], code), ("error", 2))
         self.assertEqual(json.loads(self.state.read_text())["sent_recipients"], [])
         self.smtp.assert_not_called()
+        # Restoring configuration must still deliver the current availability episode.
+        later = NOW + timedelta(minutes=5)
+        result, code = email_alerts.send_alerts(observation("available", later), self.state, ENV, later)
+        self.assertEqual((result["status"], code), ("sent", 0))
+        self.assertEqual(self.connection.send_message.call_count, 2)
 
     def test_smtp_failures_are_redacted(self):
         self.connection.login.side_effect = smtplib.SMTPAuthenticationError(535, b"secret-password private diagnostics")

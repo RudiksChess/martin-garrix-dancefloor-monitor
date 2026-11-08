@@ -129,7 +129,7 @@ def send_alerts(report, state_path, environ=None, now=None):
     write_state(state_path, state)
     sender, recipients, password = configuration(environ)
     if password is None:
-        return {"status": "pending_configuration", "reason": "GMAIL_APP_PASSWORD is not configured."}, 0
+        return {"status": "error", "reason": "GMAIL_APP_PASSWORD is not configured."}, 2
     age = now - timestamp(report["checked_at"])
     if now >= EVENT_START or explicit_status(report) != "available" or not -timedelta(seconds=60) <= age <= timedelta(minutes=20):
         return {"status": "idle", "reason": "No fresh, explicit Dancefloor availability."}, 0
