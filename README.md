@@ -6,9 +6,9 @@ The event is listed for **November 13, 2026, at 8:00 p.m. in Guatemala (UTC−6)
 
 ## Monitoring
 
-- GitHub Actions checks every **30 minutes**, at minutes `07` and `37` of each hour. GitHub may delay scheduled runs.
+- GitHub Actions checks every **5 minutes**, at minutes `02`, `07`, `12`, and so on through `57` of each hour. GitHub may delay scheduled runs, so this is a target cadence rather than a guaranteed detection time.
 - The `monitor-state` branch stores the latest result and recent status changes. The default branch contains the checker and tests.
-- A companion scheduled task in the originating Codex chat checks the results every 30 minutes and reports meaningful changes. It is configured separately from this repository.
+- A companion scheduled task in the originating Codex chat checks the results and reports meaningful changes. Its schedule is configured separately from this repository.
 - The checker only reads advertised availability. It never selects tickets, reserves inventory, enters checkout, or buys tickets.
 
 Inspect the [workflow runs](https://github.com/RudiksChess/martin-garrix-dancefloor-monitor/actions/workflows/monitor.yml) or [latest status](https://github.com/RudiksChess/martin-garrix-dancefloor-monitor/blob/monitor-state/status.json).
@@ -48,5 +48,11 @@ The checker prints JSON. It exits `0` for a recognized availability status and `
 Use **Actions → Monitor Dancefloor → Run workflow** for an immediate hosted check. Use **Disable workflow** to pause hosted checks. Manage the companion chat schedule separately in the app's Scheduled view.
 
 The workflow's built-in GitHub token is used to publish status. No personal access token, ticket account password, or external notification service is required.
+
+## Running cost
+
+Checks use GitHub's lightweight `ubuntu-slim` runner. Its published rate is **$0.002 per billed minute**, and each job is rounded up to a whole minute. As of setup on November 8, approximately 1,675 five-minute checks remain before the event starts: at one billed minute each, that is about **$3.35 before any included GitHub Actions allowance**. This is an estimate, not a cap; longer runs, retries, and manual runs add usage. The one-time expiry job uses `ubuntu-latest` to disable future checks. See [GitHub's current runner prices](https://docs.github.com/en/billing/reference/actions-runner-pricing).
+
+The separate ChatGPT/Codex scheduled task consumes plan usage. Its cadence and any notification delivery service are independent of GitHub runner billing.
 
 References: [event page](https://www.eticket.gt/paso1a.aspx?idevento=8542), [GitHub schedule behavior](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule), [scheduled chat tasks](https://learn.chatgpt.com/docs/automations?surface=app).
