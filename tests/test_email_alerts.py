@@ -118,6 +118,44 @@ class EmailAlertsTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())["status"], "error")
         self.smtp.assert_not_called()
 
+    def test_send_test_labels_both_emails_and_never_reads_or_writes_state(self):
+        self.state.write_text("unchanged checkpoint")
+        with patch.dict("os.environ", ENV, clear=True), contextlib.redirect_stdout(io.StringIO()) as output:
+            with patch("scripts.email_alerts.Path.read_text", side_effect=AssertionError("Must not read files")):
+                with patch("scripts.email_alerts.write_state", side_effect=AssertionError("Must not write checkpoint")):
+                    code = email_alerts.main(["--send-test", "--state", str(self.state), "--status", "nonexistent.json"])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue()), {"status": "sent", "test": True, "accepted_recipients": 2, "failed_recipients": 0})
+        self.assertEqual(self.state.read_text(), "unchanged checkpoint")
+        self.assertEqual(self.connection.send_message.call_count, 2)
+        for call, recipient in zip(self.connection.send_message.call_args_list, ("one@example.com", "two@example.com")):
+            email = call.args[0]
+            self.assertEqual(email["Subject"], "[TEST] Dancefloor available — Martin Garrix Guatemala")
+            self.assertEqual(email["To"], recipient)
+            self.assertTrue(email.get_content().startswith("TEST EMAIL — no actual availability change is being reported."))
+            self.assertIn("Sample of the real alert:", email.get_content())
+            self.assertIn(email_alerts.EVENT_URL, email.get_content())
+
+    def test_send_test_requires_password(self):
+        environment = {key: value for key, value in ENV.items() if key != "GMAIL_APP_PASSWORD"}
+        result, code = email_alerts.send_test(environment, NOW)
+        self.assertEqual((result["status"], result["accepted_recipients"], result["failed_recipients"], code), ("error", 0, 2, 2))
+        self.smtp.assert_not_called()
+        self.assertFalse(self.state.exists())
+
+    def test_send_test_partial_failure_reports_counts_without_checkpoint(self):
+        self.connection.send_message.side_effect = [{}, smtplib.SMTPRecipientsRefused({"two@example.com": "private diagnostics"})]
+        result, code = email_alerts.send_test(ENV, NOW)
+        self.assertEqual((result["status"], result["accepted_recipients"], result["failed_recipients"], code), ("error", 1, 1, 2))
+        self.assertNotIn("private diagnostics", json.dumps(result))
+        self.assertFalse(self.state.exists())
+
+    def test_send_test_and_verify_login_are_mutually_exclusive(self):
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as raised:
+            email_alerts.main(["--verify-login", "--send-test"])
+        self.assertEqual(raised.exception.code, 2)
+        self.smtp.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -99,16 +99,18 @@ def configuration(environ):
     return sender, recipients, password
 
 
-def message(sender, recipient, report, episode, now):
+def message(sender, recipient, report, episode, now, test=False):
     observed = timestamp(report["checked_at"]).astimezone(timezone(timedelta(hours=-6)))
     email = EmailMessage()
     email["From"] = sender
     email["To"] = recipient
-    email["Subject"] = "Dancefloor available — Martin Garrix Guatemala"
+    email["Subject"] = ("[TEST] " if test else "") + "Dancefloor available — Martin Garrix Guatemala"
     email["Date"] = format_datetime(now)
-    key = hashlib.sha256(("8542:" + episode + ":" + recipient).encode()).hexdigest()
+    key = hashlib.sha256((("test:" if test else "") + "8542:" + episode + ":" + recipient).encode()).hexdigest()
     email["Message-ID"] = "<" + key + "@dancefloor-monitor.invalid>"
     email.set_content(
+        ("TEST EMAIL — no actual availability change is being reported.\n\nSample of the real alert:\n\n" if test else "")
+        +
         "Dancefloor is showing as available for Martin Garrix in Guatemala.\n\n"
         "Observed: " + observed.strftime("%Y-%m-%d %H:%M:%S") + " Guatemala time (UTC-6).\n"
         "Tickets: " + EVENT_URL + "\n\n"
@@ -154,16 +156,50 @@ def send_alerts(report, state_path, environ=None, now=None):
     return {"status": "error" if failed else "sent", "accepted_recipients": sent, "failed_recipients": failed}, 2 if failed else 0
 
 
+def send_test(environ=None, now=None):
+    """Send a labeled sample without loading ticket data or delivery checkpoints."""
+    environ = os.environ if environ is None else environ
+    now = now or datetime.now(timezone.utc)
+    sender, recipients, password = configuration(environ)
+    result = {"status": "error", "test": True, "accepted_recipients": 0, "failed_recipients": len(recipients)}
+    if password is None:
+        result["reason"] = "GMAIL_APP_PASSWORD is not configured."
+        return result, 2
+    report = {"checked_at": now.isoformat()}
+    try:
+        with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=25, context=ssl.create_default_context()) as smtp:
+            smtp.login(sender, password)
+            for recipient in recipients:
+                try:
+                    refused = smtp.send_message(message(sender, recipient, report, now.isoformat(), now, test=True), from_addr=sender, to_addrs=[recipient])
+                    if refused:
+                        continue
+                except (smtplib.SMTPException, OSError):
+                    continue
+                result["accepted_recipients"] += 1
+                result["failed_recipients"] -= 1
+    except (smtplib.SMTPException, OSError):
+        result["reason"] = "Test email authentication or delivery failed; check credentials and configuration."
+        return result, 2
+    if result["failed_recipients"] == 0:
+        result["status"] = "sent"
+    return result, 2 if result["failed_recipients"] else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--status", type=Path)
     parser.add_argument("--state", type=Path)
-    parser.add_argument("--verify-login", action="store_true", help="Authenticate with Gmail without sending any message.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--verify-login", action="store_true", help="Authenticate with Gmail without sending any message.")
+    modes.add_argument("--send-test", action="store_true", help="Send a labeled sample email without reading ticket data or checkpoints.")
     args = parser.parse_args(argv)
-    if not args.verify_login and (args.status is None or args.state is None):
-        parser.error("--status and --state are required unless --verify-login is used")
+    if not (args.verify_login or args.send_test) and (args.status is None or args.state is None):
+        parser.error("--status and --state are required unless --verify-login or --send-test is used")
     try:
-        if args.verify_login:
+        if args.send_test:
+            result, code = send_test()
+        elif args.verify_login:
             sender, _, password = configuration(os.environ)
             if password is None:
                 raise ValueError("Missing Gmail app password")

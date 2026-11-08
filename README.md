@@ -64,6 +64,8 @@ Google requires 2-Step Verification to create an app password. Use a dedicated a
 
 The workflow uses authenticated TLS to `smtp.gmail.com:465`. Select **Authenticate Gmail without sending an email** when manually running the workflow to validate credentials without sending a test message. Email is sent only for a fresh, explicit available observation. Sold-out, unknown, ended, and stale observations do not produce availability emails.
 
+To preview the alert and check delivery, manually run **Actions → Send test Dancefloor email → Run workflow**. This sends one clearly labeled `[TEST]` email to each configured recipient, using the real alert format. It does not change the monitor's availability or delivery checkpoints and never runs on a schedule or code push.
+
 The delivery record means the SMTP server accepted the message; it does not guarantee inbox delivery. Check spam filters if needed. SMTP cannot guarantee exactly-once delivery if a connection drops after acceptance or saving the checkpoint fails. After monitoring ends, revoke the dedicated app password.
 
 ## Running cost
