@@ -52,6 +52,7 @@ jobs:
           SMTP_USERNAME: ${{ vars.SMTP_USERNAME }}
           ALERT_RECIPIENTS: ${{ vars.ALERT_RECIPIENTS }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          VERIFY_EMAIL_LOGIN: ${{ inputs.verify_email_login }}
         run: |
           set -euo pipefail
           state_dir="$RUNNER_TEMP/monitor-state"
@@ -68,9 +69,11 @@ jobs:
             --previous "$state_dir/status.json" \
             --output "$state_dir/status.json"
           email_exit=0
-          python scripts/email_alerts.py \
-            --status "$state_dir/status.json" \
-            --state "$state_dir/email-state.json" || email_exit=$?
+          if [[ "${VERIFY_EMAIL_LOGIN:-false}" != 'true' ]]; then
+            python scripts/email_alerts.py \
+              --status "$state_dir/status.json" \
+              --state "$state_dir/email-state.json" || email_exit=$?
+          fi
           git -C "$state_dir" config user.name 'github-actions[bot]'
           git -C "$state_dir" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git -C "$state_dir" add status.json

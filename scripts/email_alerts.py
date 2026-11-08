@@ -50,7 +50,10 @@ def explicit_status(record):
     if status not in {"available", "sold_out"} or not isinstance(sections, list) or len(sections) != 1:
         return None
     section = sections[0]
-    if not isinstance(section, dict) or section.get("sectionID") != 51668 or section.get("name") != "DANCEFLOOR":
+    if not isinstance(section, dict) or section.get("sectionID") != 51668:
+        return None
+    name = section.get("name")
+    if not isinstance(name, str) or name.strip().casefold() != "dancefloor":
         return None
     if type(section.get("isSoldOut")) is not bool or section["isSoldOut"] != (status == "sold_out"):
         return None

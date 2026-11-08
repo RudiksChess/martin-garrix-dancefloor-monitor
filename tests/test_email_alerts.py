@@ -80,6 +80,13 @@ class EmailAlertsTests(unittest.TestCase):
             email_alerts.send_alerts(report, self.state, ENV, NOW)
         self.smtp.assert_not_called()
 
+    def test_cosmetic_name_changes_match_checker_behavior(self):
+        report = observation("available")
+        report["sections"][0]["name"] = " Dancefloor "
+        result, code = email_alerts.send_alerts(report, self.state, ENV, NOW)
+        self.assertEqual((result["status"], code), ("sent", 0))
+        self.assertEqual(self.connection.send_message.call_count, 2)
+
     def test_missing_password_is_pending_and_not_sent(self):
         result, code = email_alerts.send_alerts(observation("available"), self.state, {}, NOW)
         self.assertEqual((result["status"], code), ("pending_configuration", 0))
