@@ -1,0 +1,81 @@
+name: Monitor Dancefloor availability
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: dancefloor-monitor-state
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    outputs:
+      ended: ${{ steps.check.outputs.ended }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.11'
+      - name: Test availability and state handling
+        run: python -m unittest discover -s tests -v
+      - name: Check Dancefloor
+        id: check
+        run: python scripts/monitor_state.py check --output "$RUNNER_TEMP/snapshot.json"
+      - name: Publish status and recent changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          state_dir="$RUNNER_TEMP/monitor-state"
+          existing_ref="$(git ls-remote --heads origin monitor-state)"
+          if [[ -n "$existing_ref" ]]; then
+            git fetch --no-tags origin monitor-state
+            git worktree add --detach "$state_dir" FETCH_HEAD
+          else
+            git worktree add --detach "$state_dir" HEAD
+            git -C "$state_dir" switch --orphan monitor-state
+          fi
+          python scripts/monitor_state.py merge \
+            --snapshot "$RUNNER_TEMP/snapshot.json" \
+            --previous "$state_dir/status.json" \
+            --output "$state_dir/status.json"
+          git -C "$state_dir" config user.name 'github-actions[bot]'
+          git -C "$state_dir" config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git -C "$state_dir" add status.json
+          if ! git -C "$state_dir" diff --cached --quiet; then
+            git -C "$state_dir" commit -m 'Record Dancefloor availability'
+            git -C "$state_dir" push origin HEAD:refs/heads/monitor-state
+          fi
+          {
+            echo '### Dancefloor availability'
+            echo '```json'
+            cat "$RUNNER_TEMP/snapshot.json"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Report an inconclusive check
+        if: steps.check.outputs.status == 'unknown'
+        run: |
+          echo 'Availability is unknown. The failure was saved to monitor-state/status.json.'
+          exit 1
+  stop-after-event:
+    needs: check
+    if: needs.check.outputs.ended == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Disable this completed monitor
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow disable monitor.yml

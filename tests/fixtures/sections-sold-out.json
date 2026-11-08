@@ -1,0 +1,38 @@
+[
+  {
+    "sectionID": 51665,
+    "venueStructureID": 3316,
+    "name": "VIP",
+    "isGeneral": true,
+    "lowestPriceAvailable": 1110.0,
+    "availablePricesQuantity": 1,
+    "isSoldOut": false,
+    "blocks": null,
+    "capacity": 0,
+    "isHandicapped": false
+  },
+  {
+    "sectionID": 51666,
+    "venueStructureID": 3316,
+    "name": "LOUNGE",
+    "isGeneral": true,
+    "lowestPriceAvailable": 1740.0,
+    "availablePricesQuantity": 1,
+    "isSoldOut": false,
+    "blocks": null,
+    "capacity": 0,
+    "isHandicapped": false
+  },
+  {
+    "sectionID": 51668,
+    "venueStructureID": 3316,
+    "name": "DANCEFLOOR",
+    "isGeneral": true,
+    "lowestPriceAvailable": 790.0,
+    "availablePricesQuantity": 1,
+    "isSoldOut": true,
+    "blocks": null,
+    "capacity": 0,
+    "isHandicapped": false
+  }
+]
